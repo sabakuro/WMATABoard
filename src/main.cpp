@@ -52,6 +52,7 @@ void setup()
 
   if (panel.begin())
   {
+    panel.setRotation(2); // The panel is mounted upside down.
     display = new Display(panel);
     display->init();
     display->showSplash("All aboard!");
