@@ -5,12 +5,16 @@
 #include <exception>
 #include <string>
 
+#include "BoardLog.h"
+#include "ErrorLog.h"
 #include "api/WmataClient.h"
 #include "config/config.h"
 #include "config/secrets.h"
-#include "models/train.h"
+#include "models/Train.h"
 
 Display *display = nullptr;
+BoardLog boardLog;
+ErrorLog errorLog(boardLog);
 
 wmata::WmataClient client(secrets::WMATA_API_KEY);
 wmata::StationInfo station; // Store latest successful fetch
@@ -27,7 +31,7 @@ bool refreshTrains()
   }
   catch (const std::exception &e)
   {
-    Serial.printf("Fetch failed: %s\n", e.what());
+    errorLog.log("E-0002", __FILE__, e.what());
     return false;
   }
 }
@@ -35,6 +39,7 @@ bool refreshTrains()
 void setup()
 {
   Serial.begin(115200);
+  boardLog.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -50,7 +55,7 @@ void setup()
 
   if (!panel.begin())
   {
-    Serial.println("Display initialization failed");
+    errorLog.log("E-0001", __FILE__, "Display initialization failed");
     return;
   }
 
@@ -68,24 +73,37 @@ void setup()
   }
 
   display->showSplash("Mind the wait");
+  // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
+  configTime(0, 0, "pool.ntp.org");
 }
 
 void loop()
 {
-  if (display != nullptr)
+  try
   {
-    const bool fresh = refreshTrains();
-
-    display->clear();
-    display->printHeader(!fresh && !station.stationCode.empty());
-    const std::vector<wmata::Train> &trains = station.trains;
-    const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
-
-    for (int i = 0; i < rows; i++)
+    if (display != nullptr)
     {
-      const wmata::Train &train = station.trains[i];
-      display->printRow(i + 1, train.destination, train.minutesRaw.c_str());
+      const bool fresh = refreshTrains();
+
+      display->clear();
+      display->printHeader(!fresh && !station.stationCode.empty());
+      const std::vector<wmata::Train> &trains = station.trains;
+      const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
+
+      for (int i = 0; i < rows; i++)
+      {
+        const wmata::Train &train = station.trains[i];
+        display->printRow(i + 1, train.destination, train.minutesRaw.c_str());
+      }
     }
+  }
+  catch (const std::exception &e)
+  {
+    errorLog.log("E-0003", __FILE__, e.what());
+  }
+  catch (...)
+  {
+    errorLog.log("E-0003", __FILE__, "Unknown exception during refresh");
   }
 
   delay(config::REFRESH_SECONDS * 1000);
