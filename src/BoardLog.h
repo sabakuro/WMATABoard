@@ -1,10 +1,22 @@
 #pragma once
 
+#include <Arduino.h>
+#include <Preferences.h>
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <ctime>
+#include <cstdio>
 
 class BoardLog
 {
+public:
+  void begin();
+
+  void write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message);
+
 private:
   static constexpr unsigned capacity = 64;
   static constexpr uint8_t formatVersion = 1;
@@ -37,4 +49,18 @@ private:
   };
 
   static_assert(offsetof(Record, text) == sizeof(Header), "Log text must follow its header");
+
+  static void slotKey(unsigned slot, char (&key)[8])
+  {
+    std::snprintf(key, sizeof(key), "log%02u", slot);
+  }
+
+  bool read(unsigned slot, Record &record);
+
+  static void print(const Record &record);
+
+  Preferences storage;
+  std::array<uint32_t, capacity> sequences{};
+  uint32_t next = 1;
+  bool ready = false;
 };
