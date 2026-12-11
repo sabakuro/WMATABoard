@@ -9,7 +9,7 @@ public:
     void init();
     void showSplash(const char *status);
     void printHeader(bool stale);
-    void printRow(int line, std::string dest, std::string time);
+    void printRow(int row, const std::string &lineCode, std::string dest, std::string time);
     void clear();
 
 private:

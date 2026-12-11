@@ -105,7 +105,7 @@ void loop()
           const int remaining = train.minutes - roundedAgeMinutes;
           minutes = remaining > 0 ? std::to_string(remaining) : "--";
         }
-        display->printRow(i + 1, train.destination, minutes);
+        display->printRow(i + 1, train.line, train.destination, minutes);
       }
     }
   }
