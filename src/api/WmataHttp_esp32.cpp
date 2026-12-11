@@ -20,6 +20,7 @@ namespace wmata
     {
         Serial.println("httpGet called");
         WiFiClientSecure client;
+        client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
 
         HTTPClient http;
