@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <display.h>
 
+#include <algorithm>
 #include <exception>
 #include <string>
 
@@ -32,6 +33,11 @@ bool refreshTrains()
   catch (const std::exception &e)
   {
     errorLog.log("E-0002", __FILE__, e.what());
+    return false;
+  }
+  catch (...)
+  {
+    errorLog.log("E-0002", __FILE__, "Unknown exception during prediction fetch");
     return false;
   }
 }
@@ -87,11 +93,25 @@ void setup()
 
 void loop()
 {
+  constexpr unsigned long initialRetryMs = 10000UL;
+  constexpr unsigned long maxRetryMs = 30UL * 60 * 1000;
+  static unsigned long retryDelayMs = initialRetryMs;
+  unsigned long nextRefreshMs = config::REFRESH_SECONDS * 1000UL;
+
   try
   {
     if (display != nullptr)
     {
       const bool fresh = refreshTrains();
+      if (fresh)
+      {
+        retryDelayMs = initialRetryMs;
+      }
+      else
+      {
+        nextRefreshMs = retryDelayMs;
+        retryDelayMs = std::min<unsigned long>(retryDelayMs * 2, maxRetryMs);
+      }
 
       display->clear();
       display->printHeader(!fresh && !station.stationCode.empty());
@@ -114,5 +134,5 @@ void loop()
     errorLog.log("E-0003", __FILE__, "Unknown exception during refresh");
   }
 
-  delay(config::REFRESH_SECONDS * 1000);
+  delay(nextRefreshMs);
 }
