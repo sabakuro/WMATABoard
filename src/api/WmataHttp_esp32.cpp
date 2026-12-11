@@ -5,8 +5,10 @@
 
 #include <Arduino.h>
 #include <HTTPClient.h>
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -16,7 +18,6 @@ namespace wmata
     // #region PRIVATE Methods declared in api/WmataClient.h
     std::string WmataClient::httpGet(const std::string &path) const
     {
-        Serial.println("httpGet called");
         WiFiClientSecure client;
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
 
@@ -30,12 +31,26 @@ namespace wmata
         // WMATA expects the API key as an HTTP header.
         http.addHeader("api_key", apiKey_.c_str());
 
-        int code = http.GET();
+        const unsigned long started = millis();
+        const int code = http.GET();
         if (code != HTTP_CODE_OK)
         {
             std::string message = (code > 0)
                                       ? "WMATA API returned HTTP " + std::to_string(code)
                                       : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
+            if (code < 0)
+            {
+                const auto elapsed = millis() - started;
+                const auto wifiStatus = WiFi.status();
+                const auto rssi = wifiStatus == WL_CONNECTED ? std::to_string(WiFi.RSSI()) : "n/a";
+
+                char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
+                const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
+                char diagnostics[64];
+                std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
+                              elapsed, static_cast<int>(wifiStatus), rssi.c_str(), tlsError);
+                message += diagnostics;
+            }
             http.end();
             throw std::runtime_error(message);
         }

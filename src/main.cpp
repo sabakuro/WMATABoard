@@ -5,12 +5,16 @@
 #include <exception>
 #include <string>
 
+#include "BoardLog.h"
+#include "ErrorLog.h"
 #include "api/WmataClient.h"
 #include "config/config.h"
 #include "config/secrets.h"
-#include "models/train.h"
+#include "models/Train.h"
 
 Display *display = nullptr;
+BoardLog boardLog;
+ErrorLog errorLog(boardLog);
 
 wmata::WmataClient client(secrets::WMATA_API_KEY);
 wmata::StationInfo station; // Store latest successful fetch
@@ -19,7 +23,7 @@ static unsigned long predictionRequestedAt = 0;
 static const int MAX_ROWS = 3; // Most amount of rows to display on LED Board
 
 // Fetches fresh data. On failure the previous data stays on screen.
-void refreshTrains()
+bool refreshTrains()
 {
   try
   {
@@ -27,17 +31,19 @@ void refreshTrains()
     station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
     // A failed fetch leaves the previous snapshot and its timestamp intact.
     predictionRequestedAt = requestedAt;
+    return true;
   }
   catch (const std::exception &e)
   {
-    Serial.printf("Fetch failed: %s\n", e.what());
+    errorLog.log("E-0002", __FILE__, e.what());
+    return false;
   }
 }
 
 void setup()
 {
   Serial.begin(115200);
-  delay(1000);
+  boardLog.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -53,51 +59,63 @@ void setup()
 
   if (!panel.begin())
   {
-    Serial.println("Display initialization failed");
+    errorLog.log("E-0001", __FILE__, "Display initialization failed");
     return;
   }
 
   display = new Display(panel);
   display->init();
+  display->showSplash("All aboard!");
+  delay(1000);
 
+  display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
-
-  Serial.println("Connecting");
 
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
-    Serial.print(".");
   }
 
-  Serial.println("WiFi connected!");
+  display->showSplash("Mind the wait");
+  // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
+  configTime(0, 0, "pool.ntp.org");
 }
 
 void loop()
 {
-  if (display != nullptr)
+  try
   {
-    refreshTrains();
-
-    display->clear();
-    display->printHeader();
-    const std::vector<wmata::Train> &trains = station.trains;
-    const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
-
-    const unsigned long elapsedMs = millis() - predictionRequestedAt;
-    const int roundedAgeMinutes = (elapsedMs + 29999ULL) / 60000ULL;
-
-    for (int i = 0; i < rows; i++)
+    if (display != nullptr)
     {
-      const wmata::Train &train = station.trains[i];
-      std::string minutes = train.minutesRaw;
-      if (train.hasEstimate() && !train.isArriving() && !train.isBoarding())
+      const bool fresh = refreshTrains();
+
+      display->clear();
+      display->printHeader(!fresh && !station.stationCode.empty());
+      const std::vector<wmata::Train> &trains = station.trains;
+      const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
+      const unsigned long elapsedMs = millis() - predictionRequestedAt;
+      const int roundedAgeMinutes = (elapsedMs + 29999ULL) / 60000ULL;
+
+      for (int i = 0; i < rows; i++)
       {
-        const int remaining = train.minutes - roundedAgeMinutes;
-        minutes = remaining > 0 ? std::to_string(remaining) : "--";
+        const wmata::Train &train = station.trains[i];
+        std::string minutes = train.minutesRaw;
+        if (train.hasEstimate() && !train.isArriving() && !train.isBoarding())
+        {
+          const int remaining = train.minutes - roundedAgeMinutes;
+          minutes = remaining > 0 ? std::to_string(remaining) : "--";
+        }
+        display->printRow(i + 1, train.destination, minutes);
       }
-      display->printRow(i + 1, train.destination, minutes);
     }
+  }
+  catch (const std::exception &e)
+  {
+    errorLog.log("E-0003", __FILE__, e.what());
+  }
+  catch (...)
+  {
+    errorLog.log("E-0003", __FILE__, "Unknown exception during refresh");
   }
 
   delay(config::REFRESH_SECONDS * 1000);
