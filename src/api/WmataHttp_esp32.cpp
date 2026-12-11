@@ -2,6 +2,7 @@
 // Excluded from the desktop (CMake) build.
 
 #include "api/WmataClient.h"
+#include "api/WmataNetworkDiagnostics.h"
 #include "ErrorLog.h"
 
 #include <Arduino.h>
@@ -10,6 +11,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include <atomic>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
@@ -19,6 +21,9 @@ extern ErrorLog errorLog;
 
 namespace
 {
+    // Hold the reason and uptime together because Wi-Fi events run on another task.
+    std::atomic<uint32_t> lastDisconnect{0};
+
     class DiagnosticSecureClient : public WiFiClientSecure
     {
     public:
@@ -43,6 +48,14 @@ namespace
             return 0;
         }
     };
+}
+
+void beginWmataNetworkDiagnostics()
+{
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+        const uint32_t timestamp = millis() & 0xFFFFFF00UL;
+        lastDisconnect.store(timestamp | info.wifi_sta_disconnected.reason);
+    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 }
 
 namespace wmata
@@ -103,11 +116,22 @@ namespace wmata
                 if (wifiStatus == WL_CONNECTED)
                     std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
 
+                const uint32_t disconnect = lastDisconnect.load();
+                char disconnectInfo[24] = "-";
+                if (disconnect != 0)
+                {
+                    const uint32_t ageMs = static_cast<uint32_t>(millis()) - (disconnect & 0xFFFFFF00UL);
+                    std::snprintf(disconnectInfo, sizeof(disconnectInfo), "%u/%lus",
+                                  static_cast<unsigned>(disconnect & 0xFF),
+                                  static_cast<unsigned long>(ageMs / 1000));
+                }
+
                 char diagnostics[77];
                 std::snprintf(diagnostics, sizeof(diagnostics),
-                              "%s/%s h=%d ms=%lu w=%d r=%s ssl=%d",
+                              "%s/%s h=%d ms=%lu w=%d r=%s ssl=%d d=%s",
                               client.reused ? "reuse" : "fresh", client.stage, code,
-                              elapsed, static_cast<int>(wifiStatus), rssi, client.setupError);
+                              elapsed, static_cast<int>(wifiStatus), rssi, client.setupError,
+                              disconnectInfo);
                 message = std::string(diagnostics) + " " + message;
             }
 

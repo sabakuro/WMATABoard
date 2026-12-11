@@ -9,6 +9,7 @@
 #include "BoardLog.h"
 #include "ErrorLog.h"
 #include "api/WmataClient.h"
+#include "api/WmataNetworkDiagnostics.h"
 #include "config/config.h"
 #include "config/secrets.h"
 #include "models/Train.h"
@@ -76,6 +77,7 @@ void setup()
   }
 
   display->showSplash("Finding bars");
+  beginWmataNetworkDiagnostics();
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
 
   Serial.println("Connecting");
