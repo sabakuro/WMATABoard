@@ -50,7 +50,7 @@ namespace wmata
     {
         Serial.println("httpGet called");
         // WMATA requests run serially and share one fixed HTTPS origin.
-        static WiFiClientSecure client;
+        static DiagnosticSecureClient client;
         static HTTPClient http;
         client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
@@ -58,8 +58,11 @@ namespace wmata
         http.setReuse(true);
 
         // Retry once on a fresh socket if an idle connection failed in transit.
-        for (bool mayRetry = client.connected(); ; mayRetry = false)
+        for (bool mayRetry = true; ; mayRetry = false)
         {
+            client.reused = client.connected();
+            client.stage = "get";
+            client.setupError = 0;
             if (!http.begin(client, String("https://api.wmata.com") + path.c_str()))
             {
                 client.stop();
@@ -73,6 +76,7 @@ namespace wmata
             int code = http.GET();
             if (code == HTTP_CODE_OK)
             {
+                client.stage = "body";
                 StreamString body;
                 code = http.writeToStream(&body);
                 if (code >= 0)
@@ -82,16 +86,9 @@ namespace wmata
                 }
             }
 
-            if (code < 0 && mayRetry)
-            {
-                client.stop();
-                http.end();
-                continue;
-            }
-
             std::string message = (code > 0)
                                       ? "WMATA API returned HTTP " + std::to_string(code)
-                                      : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
+                                      : HTTPClient::errorToString(code).c_str();
             if (code < 0)
             {
                 const unsigned long elapsed = millis() - started;
@@ -100,17 +97,19 @@ namespace wmata
                 if (wifiStatus == WL_CONNECTED)
                     std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
 
-                char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
-                const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
-                char diagnostics[64];
-                std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
-                              elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
-                message += diagnostics;
+                char diagnostics[77];
+                std::snprintf(diagnostics, sizeof(diagnostics),
+                              "%s/%s h=%d ms=%lu w=%d r=%s ssl=%d",
+                              client.reused ? "reuse" : "fresh", client.stage, code,
+                              elapsed, static_cast<int>(wifiStatus), rssi, client.setupError);
+                message = std::string(diagnostics) + " " + message;
             }
 
             // Close on failure, since an unread or incomplete response may remain.
             client.stop();
             http.end();
+            if (code < 0 && client.reused && mayRetry)
+                continue;
             throw std::runtime_error(message);
         }
     }
