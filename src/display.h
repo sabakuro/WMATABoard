@@ -7,7 +7,7 @@ class Display
 public:
     Display(MatrixPanel_I2S_DMA &panel);
     void init();
-    void printHeader();
+    void printHeader(bool stale);
     void printRow(int line, std::string dest, std::string time);
     void clear();
 

@@ -14,12 +14,12 @@ void Display::init()
     panel.setTextWrap(false);
 }
 
-void Display::printHeader()
+void Display::printHeader(bool stale)
 {
     panel.setTextColor(panel.color565(255, 0, 0));
     panel.setCursor(0, rowHeight);
     panel.print("LN   DEST");
-    std::string minString = "MIN";
+    std::string minString = stale ? "*MIN" : "MIN";
     rightAlign(minString, rowHeight);
     panel.print(minString.c_str());
 }

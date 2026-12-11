@@ -18,15 +18,17 @@ wmata::StationInfo station; // Store latest successful fetch
 static const int MAX_ROWS = 3; // Most amount of rows to display on LED Board
 
 // Fetches fresh data. On failure the previous data stays on screen.
-void refreshTrains()
+bool refreshTrains()
 {
   try
   {
     station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
+    return true;
   }
   catch (const std::exception &e)
   {
     Serial.printf("Fetch failed: %s\n", e.what());
+    return false;
   }
 }
 
@@ -73,10 +75,10 @@ void loop()
 {
   if (display != nullptr)
   {
-    refreshTrains();
+    const bool fresh = refreshTrains();
 
     display->clear();
-    display->printHeader();
+    display->printHeader(!fresh && !station.stationCode.empty());
     const std::vector<wmata::Train> &trains = station.trains;
     const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
 
