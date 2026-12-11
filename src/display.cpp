@@ -7,11 +7,30 @@ Display::Display(MatrixPanel_I2S_DMA &panel)
 
 void Display::init()
 {
+    panel.setRotation(2); // The panel is mounted upside down.
     panel.setBrightness8(128); // Low brightness, range 0–255
     panel.clearScreen();
     panel.setFont(&TomThumb);
     panel.setTextSize(1);
     panel.setTextWrap(false);
+}
+
+void Display::showSplash(const char *status)
+{
+    clear();
+    panel.setTextColor(panel.color565(255, 174, 66));
+    printCentered("WMATA BOARD", 12);
+    panel.setTextColor(panel.color565(255, 255, 255));
+    printCentered(status, 23);
+}
+
+void Display::printCentered(const char *text, int y)
+{
+    int16_t x1, y1;
+    uint16_t w, h;
+    panel.getTextBounds(text, 0, y, &x1, &y1, &w, &h);
+    panel.setCursor((boardWidth - w) / 2 - x1, y);
+    panel.print(text);
 }
 
 void Display::printHeader(bool stale)
