@@ -18,6 +18,7 @@ ErrorLog errorLog(boardLog);
 
 wmata::WmataClient client(secrets::WMATA_API_KEY);
 wmata::StationInfo station; // Store latest successful fetch
+static unsigned long predictionRequestedAt = 0;
 
 static const int MAX_ROWS = 3; // Most amount of rows to display on LED Board
 
@@ -26,7 +27,10 @@ bool refreshTrains()
 {
   try
   {
+    const unsigned long requestedAt = millis();
     station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
+    // A failed fetch leaves the previous snapshot and its timestamp intact.
+    predictionRequestedAt = requestedAt;
     return true;
   }
   catch (const std::exception &e)
@@ -89,11 +93,19 @@ void loop()
       display->printHeader(!fresh && !station.stationCode.empty());
       const std::vector<wmata::Train> &trains = station.trains;
       const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
+      const unsigned long elapsedMs = millis() - predictionRequestedAt;
+      const int roundedAgeMinutes = (elapsedMs + 29999ULL) / 60000ULL;
 
       for (int i = 0; i < rows; i++)
       {
         const wmata::Train &train = station.trains[i];
-        display->printRow(i + 1, train.destination, train.minutesRaw.c_str());
+        std::string minutes = train.minutesRaw;
+        if (train.hasEstimate() && !train.isArriving() && !train.isBoarding())
+        {
+          const int remaining = train.minutes - roundedAgeMinutes;
+          minutes = remaining > 0 ? std::to_string(remaining) : "--";
+        }
+        display->printRow(i + 1, train.destination, minutes);
       }
     }
   }
