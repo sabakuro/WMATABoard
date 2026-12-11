@@ -71,7 +71,7 @@ void setup()
   {
     delay(500);
   }
-  
+
   display->showSplash("Mind the wait");
   // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
   configTime(0, 0, "pool.ntp.org");
@@ -83,10 +83,10 @@ void loop()
   {
     if (display != nullptr)
     {
-      refreshTrains();
+      const bool fresh = refreshTrains();
 
       display->clear();
-      display->printHeader();
+      display->printHeader(!fresh && !station.stationCode.empty());
       const std::vector<wmata::Train> &trains = station.trains;
       const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
 
