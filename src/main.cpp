@@ -20,7 +20,7 @@ static unsigned long predictionRequestedAt = 0;
 static const int MAX_ROWS = 3; // Most amount of rows to display on LED Board
 
 // Fetches fresh data. On failure the previous data stays on screen.
-void refreshTrains()
+bool refreshTrains()
 {
   try
   {
@@ -28,17 +28,18 @@ void refreshTrains()
     station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
     // A failed fetch leaves the previous snapshot and its timestamp intact.
     predictionRequestedAt = requestedAt;
+    return true;
   }
   catch (const std::exception &e)
   {
     Serial.printf("Fetch failed: %s\n", e.what());
+    return false;
   }
 }
 
 void setup()
 {
   Serial.begin(115200);
-  delay(1000);
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -60,7 +61,10 @@ void setup()
 
   display = new Display(panel);
   display->init();
+  display->showSplash("All aboard!");
+  delay(1000);
 
+  display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
 
   Serial.println("Connecting");
@@ -72,16 +76,17 @@ void setup()
   }
 
   Serial.println("WiFi connected!");
+  display->showSplash("Mind the wait");
 }
 
 void loop()
 {
   if (display != nullptr)
   {
-    refreshTrains();
+    const bool fresh = refreshTrains();
 
     display->clear();
-    display->printHeader();
+    display->printHeader(!fresh && !station.stationCode.empty());
     const std::vector<wmata::Train> &trains = station.trains;
     const int rows = trains.size() < MAX_ROWS ? trains.size() : MAX_ROWS;
 
