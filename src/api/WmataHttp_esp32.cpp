@@ -16,7 +16,6 @@ namespace wmata
     // #region PRIVATE Methods declared in api/WmataClient.h
     std::string WmataClient::httpGet(const std::string &path) const
     {
-        Serial.println("httpGet called");
         WiFiClientSecure client;
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
 
