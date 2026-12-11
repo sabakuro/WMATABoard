@@ -2,6 +2,7 @@
 // Excluded from the desktop (CMake) build.
 
 #include "api/WmataClient.h"
+#include "ErrorLog.h"
 
 #include <Arduino.h>
 #include <HTTPClient.h>
@@ -13,6 +14,8 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+
+extern ErrorLog errorLog;
 
 namespace
 {
@@ -58,7 +61,8 @@ namespace wmata
         http.setReuse(true);
 
         // Retry once on a fresh socket if an idle connection failed in transit.
-        for (bool mayRetry = true; ; mayRetry = false)
+        std::string recoveredFailure;
+        for (;;)
         {
             client.reused = client.connected();
             client.stage = "get";
@@ -82,6 +86,8 @@ namespace wmata
                 if (code >= 0)
                 {
                     http.end();
+                    if (!recoveredFailure.empty())
+                        errorLog.log("E-0004", __FILE__, recoveredFailure.c_str());
                     return body.length() == 0 ? std::string{} : std::string(body.c_str(), body.length());
                 }
             }
@@ -108,9 +114,12 @@ namespace wmata
             // Close on failure, since an unread or incomplete response may remain.
             client.stop();
             http.end();
-            if (code < 0 && client.reused && mayRetry)
+            if (code < 0 && client.reused && recoveredFailure.empty())
+            {
+                recoveredFailure = "Recovered: " + message;
                 continue;
-            throw std::runtime_error(message);
+            }
+            throw std::runtime_error(recoveredFailure.empty() ? message : "Retry: " + message);
         }
     }
     // #endregion
