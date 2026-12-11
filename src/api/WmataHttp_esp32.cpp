@@ -10,8 +10,37 @@
 #include <WiFiClientSecure.h>
 
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <string>
+
+namespace
+{
+    class DiagnosticSecureClient : public WiFiClientSecure
+    {
+    public:
+        bool reused = false;
+        const char *stage = "get";
+        int setupError = 0;
+
+        int connect(const char *host, uint16_t port, int32_t timeout) override
+        {
+            // This Arduino core leaves _lastError untouched if DNS lookup fails.
+            constexpr int unresolved = (std::numeric_limits<int>::max)();
+            _lastError = unresolved;
+            reused = false;
+            const int connected = WiFiClientSecure::connect(host, port, timeout);
+            if (connected)
+                return connected;
+
+            setupError = _lastError == unresolved ? 0 : _lastError;
+            // The core returns -1 for both socket setup and handshake timeouts.
+            stage = _lastError == unresolved ? "dns" : (setupError < -1 ? "tls" : "setup");
+            _lastError = setupError;
+            return 0;
+        }
+    };
+}
 
 namespace wmata
 {
