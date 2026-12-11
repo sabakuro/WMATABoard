@@ -2,6 +2,21 @@
 #include <Fonts/TomThumb.h>
 #include <string>
 
+namespace
+{
+    uint16_t lineColor(const std::string &lineCode)
+    {
+        // WMATA map colors with red, blue, and silver tuned for this panel.
+        if (lineCode == "RD") return MatrixPanel_I2S_DMA::color565(220, 0, 0);
+        if (lineCode == "YL") return MatrixPanel_I2S_DMA::color565(255, 209, 0);
+        if (lineCode == "GR") return MatrixPanel_I2S_DMA::color565(0, 177, 64);
+        if (lineCode == "BL") return MatrixPanel_I2S_DMA::color565(0, 70, 220);
+        if (lineCode == "OR") return MatrixPanel_I2S_DMA::color565(237, 139, 0);
+        if (lineCode == "SV") return MatrixPanel_I2S_DMA::color565(128, 128, 128);
+        return MatrixPanel_I2S_DMA::color565(64, 64, 64);
+    }
+}
+
 Display::Display(MatrixPanel_I2S_DMA &panel)
     : panel(panel) {}
 
@@ -43,10 +58,10 @@ void Display::printHeader(bool stale)
     panel.print(minString.c_str());
 }
 
-void Display::printRow(int line, std::string dest, std::string time)
+void Display::printRow(int row, const std::string &lineCode, std::string dest, std::string time)
 {
-    int rowY = rowSpacing * line;
-    panel.fillRect(0, rowY, 3, rowHeight, panel.color565(128, 128, 128));
+    int rowY = rowSpacing * row;
+    panel.fillRect(0, rowY, 3, rowHeight, lineColor(lineCode));
     panel.setTextColor(panel.color565(255, 174, 66));
     panel.setCursor(10, rowY + rowHeight);
     panel.print(dest.c_str());
