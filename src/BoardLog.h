@@ -125,6 +125,16 @@ private:
       return false;
 
     const auto length = storage.getBytes(key, &record, sizeof(LegacyRecord));
+    if (length == sizeof(LegacyRecord))
+    {
+      // Both formats start with sequence and uptime. Move the old text past the new header.
+      const auto *bytes = reinterpret_cast<const char *>(&record);
+      std::memmove(record.text, bytes + offsetof(LegacyRecord, message), sizeof(LegacyRecord::message));
+      record.header.version = 0;
+      record.textLength = sizeof(LegacyRecord::message);
+      return record.header.sequence != 0;
+    }
+
     if (length < sizeof(Header) || length > sizeof(Header) + maxTextLength)
       return false;
 
@@ -139,6 +149,13 @@ private:
   static void print(const Record &record)
   {
     const auto &header = record.header;
+    if (header.version == 0)
+    {
+      Serial.printf("[%lu ms] %.*s\n", static_cast<unsigned long>(header.uptimeMs),
+                    static_cast<int>(record.textLength), record.text);
+      return;
+    }
+
     char timestamp[21] = "UTC-unsynced";
     const std::time_t seconds = header.utcSeconds;
     std::tm utc{};
