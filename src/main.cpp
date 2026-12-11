@@ -33,7 +33,6 @@ void refreshTrains()
 void setup()
 {
   Serial.begin(115200);
-  delay(1000);
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -55,7 +54,10 @@ void setup()
 
   display = new Display(panel);
   display->init();
+  display->showSplash("All aboard!");
+  delay(1000);
 
+  display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
 
   Serial.println("Connecting");
@@ -67,6 +69,7 @@ void setup()
   }
 
   Serial.println("WiFi connected!");
+  display->showSplash("Mind the wait");
 }
 
 void loop()
