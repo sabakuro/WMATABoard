@@ -22,22 +22,23 @@ wmata::StationInfo station; // Store latest successful fetch
 static const int MAX_ROWS = 3; // Most amount of rows to display on LED Board
 
 // Fetches fresh data. On failure the previous data stays on screen.
-void refreshTrains()
+bool refreshTrains()
 {
   try
   {
     station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
+    return true;
   }
   catch (const std::exception &e)
   {
     errorLog.log("E-0002", __FILE__, e.what());
+    return false;
   }
 }
 
 void setup()
 {
   Serial.begin(115200);
-  delay(1000);
   boardLog.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
@@ -60,18 +61,18 @@ void setup()
 
   display = new Display(panel);
   display->init();
+  display->showSplash("All aboard!");
+  delay(1000);
 
+  display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
-
-  Serial.println("Connecting");
 
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
-    Serial.print(".");
   }
-
-  Serial.println("WiFi connected!");
+  
+  display->showSplash("Mind the wait");
   // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
   configTime(0, 0, "pool.ntp.org");
 }
