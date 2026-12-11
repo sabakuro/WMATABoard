@@ -47,7 +47,9 @@ namespace wmata
         // WMATA requests run serially and share one fixed HTTPS origin.
         static WiFiClientSecure client;
         static HTTPClient http;
-        client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
+        // TLS handshake and HTTP read inactivity each have a separate 10-second timeout.
+        // A refresh can take longer if it hits both phases or retries a failed attempt.
+        client.setHandshakeTimeout(10);
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
         http.setTimeout(10000);
         // Keep HTTPS open when WMATA allows it so the next poll can skip TCP and TLS setup.
