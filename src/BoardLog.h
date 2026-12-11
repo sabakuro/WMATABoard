@@ -15,7 +15,38 @@ class BoardLog
 public:
   void begin();
 
-  void write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message);
+  void write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message)
+  {
+    Record record{};
+    auto &header = record.header;
+    header.sequence = next;
+    header.uptimeMs = millis();
+    header.utcSeconds = utcSeconds;
+    header.code = code;
+    header.version = formatVersion;
+    header.fileLength = std::min<std::size_t>(std::strlen(file), 24);
+
+    const auto messageLength = std::min(std::strlen(message),
+                                        maxTextLength - header.fileLength);
+    std::memcpy(record.text, file, header.fileLength);
+    std::memcpy(record.text + header.fileLength, message, messageLength);
+    record.textLength = header.fileLength + messageLength;
+
+    if (ready)
+    {
+      // Prefer a free slot; once full, replace the oldest saved entry.
+      auto oldest = std::min_element(sequences.begin(), sequences.end());
+      char key[8];
+      slotKey(static_cast<unsigned>(oldest - sequences.begin()), key);
+
+      const auto length = sizeof(header) + record.textLength;
+      if (storage.putBytes(key, &record, length) == length)
+        *oldest = next++;
+      else
+        Serial.println("Could not save onboard log entry");
+    }
+    print(record);
+  }
 
 private:
   static constexpr unsigned capacity = 64;
