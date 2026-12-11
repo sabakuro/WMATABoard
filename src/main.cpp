@@ -94,7 +94,7 @@ void setup()
 void loop()
 {
   constexpr unsigned long initialRetryMs = 10000UL;
-  constexpr unsigned long maxRetryMs = 30UL * 60 * 1000;
+  constexpr unsigned long maxRetryMs = 2UL * 60 * 1000;
   static unsigned long retryDelayMs = initialRetryMs;
   unsigned long nextRefreshMs = config::REFRESH_SECONDS * 1000UL;
 
