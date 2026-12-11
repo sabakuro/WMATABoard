@@ -62,15 +62,11 @@ void setup()
   display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
 
-  Serial.println("Connecting");
-
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
-    Serial.print(".");
   }
 
-  Serial.println("WiFi connected!");
   display->showSplash("Mind the wait");
 }
 
