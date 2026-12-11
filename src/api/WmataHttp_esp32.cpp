@@ -5,6 +5,7 @@
 
 #include <Arduino.h>
 #include <HTTPClient.h>
+#include <StreamString.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
@@ -38,35 +39,39 @@ namespace wmata
         http.addHeader("api_key", apiKey_.c_str());
 
         const unsigned long started = millis();
-        const int code = http.GET();
-        if (code != HTTP_CODE_OK)
+        int code = http.GET();
+        if (code == HTTP_CODE_OK)
         {
-            std::string message = (code > 0)
-                                      ? "WMATA API returned HTTP " + std::to_string(code)
-                                      : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
-            if (code < 0)
+            StreamString response;
+            code = http.writeToStream(&response);
+            if (code >= 0)
             {
-                const unsigned long elapsed = millis() - started;
-                const auto wifiStatus = WiFi.status();
-                char rssi[12] = "n/a";
-                if (wifiStatus == WL_CONNECTED)
-                    std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
-
-                char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
-                const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
-                char diagnostics[64];
-                std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
-                              elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
-                message += diagnostics;
+                http.end();
+                return response.length() == 0 ? std::string{} : std::string(response.c_str(), response.length());
             }
-            client.stop();
-            http.end();
-            throw std::runtime_error(message);
         }
 
-        std::string body(http.getString().c_str());
+        std::string message = (code > 0)
+                                  ? "WMATA API returned HTTP " + std::to_string(code)
+                                  : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
+        if (code < 0)
+        {
+            const unsigned long elapsed = millis() - started;
+            const auto wifiStatus = WiFi.status();
+            char rssi[12] = "n/a";
+            if (wifiStatus == WL_CONNECTED)
+                std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
+
+            char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
+            const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
+            char diagnostics[64];
+            std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
+                          elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
+            message += diagnostics;
+        }
+        client.stop();
         http.end();
-        return body;
+        throw std::runtime_error(message);
     }
     // #endregion
 }
