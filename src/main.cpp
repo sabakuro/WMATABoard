@@ -5,12 +5,16 @@
 #include <exception>
 #include <string>
 
+#include "BoardLog.h"
+#include "ErrorLog.h"
 #include "api/WmataClient.h"
 #include "config/config.h"
 #include "config/secrets.h"
-#include "models/train.h"
+#include "models/Train.h"
 
 Display *display = nullptr;
+BoardLog boardLog;
+ErrorLog errorLog(boardLog);
 
 wmata::WmataClient client(secrets::WMATA_API_KEY);
 wmata::StationInfo station; // Store latest successful fetch
@@ -26,7 +30,7 @@ void refreshTrains()
   }
   catch (const std::exception &e)
   {
-    Serial.printf("Fetch failed: %s\n", e.what());
+    errorLog.log("E-0002", __FILE__, e.what());
   }
 }
 
@@ -34,6 +38,7 @@ void setup()
 {
   Serial.begin(115200);
   delay(1000);
+  boardLog.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -49,7 +54,7 @@ void setup()
 
   if (!panel.begin())
   {
-    Serial.println("Display initialization failed");
+    errorLog.log("E-0001", __FILE__, "Display initialization failed");
     return;
   }
 
@@ -67,6 +72,8 @@ void setup()
   }
 
   Serial.println("WiFi connected!");
+  // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
+  configTime(0, 0, "pool.ntp.org");
 }
 
 void loop()
@@ -91,11 +98,11 @@ void loop()
   }
   catch (const std::exception &e)
   {
-    Serial.printf("Refresh failed: %s\n", e.what());
+    errorLog.log("E-0003", __FILE__, e.what());
   }
   catch (...)
   {
-    Serial.println("Unknown exception during refresh");
+    errorLog.log("E-0003", __FILE__, "Unknown exception during refresh");
   }
 
   delay(config::REFRESH_SECONDS * 1000);
