@@ -2,7 +2,6 @@
 #include <WiFi.h>
 #include <display.h>
 
-#include <algorithm>
 #include <exception>
 #include <string>
 
@@ -91,9 +90,12 @@ void loop()
     for (int i = 0; i < rows; i++)
     {
       const wmata::Train &train = station.trains[i];
-      const auto minutes = train.minutes > 0 && roundedAgeMinutes > 0
-                               ? std::to_string(std::max(0, train.minutes - roundedAgeMinutes))
-                               : train.minutesRaw;
+      std::string minutes = train.minutesRaw;
+      if (train.hasEstimate() && !train.isArriving() && !train.isBoarding())
+      {
+        const int remaining = train.minutes - roundedAgeMinutes;
+        minutes = remaining > 0 ? std::to_string(remaining) : "--";
+      }
       display->printRow(i + 1, train.destination, minutes);
     }
   }
