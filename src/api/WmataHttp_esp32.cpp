@@ -22,56 +22,68 @@ namespace wmata
         Serial.println("httpGet called");
         // WMATA requests run serially and share one fixed HTTPS origin.
         static WiFiClientSecure client;
+        static HTTPClient http;
         client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
-
-        static HTTPClient http;
         http.setTimeout(10000);
         http.setReuse(true);
-        if (!http.begin(client, String("https://api.wmata.com") + path.c_str()))
+
+        // Retry once on a fresh socket if an idle connection failed in transit.
+        for (bool mayRetry = client.connected(); ; mayRetry = false)
         {
+            if (!http.begin(client, String("https://api.wmata.com") + path.c_str()))
+            {
+                client.stop();
+                http.end();
+                throw std::runtime_error("HTTP begin failed");
+            }
+
+            http.addHeader("api_key", apiKey_.c_str());
+
+            const unsigned long started = millis();
+            int code = http.GET();
+            if (code == HTTP_CODE_OK)
+            {
+                StreamString body;
+                code = http.writeToStream(&body);
+                if (code >= 0)
+                {
+                    http.end();
+                    return body.length() == 0 ? std::string{} : std::string(body.c_str(), body.length());
+                }
+            }
+
+            if (code < 0 && mayRetry)
+            {
+                client.stop();
+                http.end();
+                continue;
+            }
+
+            std::string message = (code > 0)
+                                      ? "WMATA API returned HTTP " + std::to_string(code)
+                                      : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
+            if (code < 0)
+            {
+                const unsigned long elapsed = millis() - started;
+                const auto wifiStatus = WiFi.status();
+                char rssi[12] = "n/a";
+                if (wifiStatus == WL_CONNECTED)
+                    std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
+
+                char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
+                const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
+                char diagnostics[64];
+                std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
+                              elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
+                message += diagnostics;
+            }
+
+            // Close on failure, since an unread or incomplete response may remain.
             client.stop();
             http.end();
-            throw std::runtime_error("HTTP begin failed");
+            throw std::runtime_error(message);
         }
-
-        // WMATA expects the API key as an HTTP header.
-        http.addHeader("api_key", apiKey_.c_str());
-
-        const unsigned long started = millis();
-        int code = http.GET();
-        if (code == HTTP_CODE_OK)
-        {
-            StreamString response;
-            code = http.writeToStream(&response);
-            if (code >= 0)
-            {
-                http.end();
-                return response.length() == 0 ? std::string{} : std::string(response.c_str(), response.length());
-            }
-        }
-
-        std::string message = (code > 0)
-                                  ? "WMATA API returned HTTP " + std::to_string(code)
-                                  : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
-        if (code < 0)
-        {
-            const unsigned long elapsed = millis() - started;
-            const auto wifiStatus = WiFi.status();
-            char rssi[12] = "n/a";
-            if (wifiStatus == WL_CONNECTED)
-                std::snprintf(rssi, sizeof(rssi), "%ld", static_cast<long>(WiFi.RSSI()));
-
-            char tlsDescription[1]; // Only the numeric TLS error fits reliably in flash logs.
-            const int tlsError = client.lastError(tlsDescription, sizeof(tlsDescription));
-            char diagnostics[64];
-            std::snprintf(diagnostics, sizeof(diagnostics), " ms=%lu wifi=%d rssi=%s tls=%d",
-                          elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
-            message += diagnostics;
-        }
-        client.stop();
-        http.end();
-        throw std::runtime_error(message);
     }
     // #endregion
 }
