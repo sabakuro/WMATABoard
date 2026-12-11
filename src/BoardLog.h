@@ -13,7 +13,38 @@
 class BoardLog
 {
 public:
-  void begin();
+  void begin()
+  {
+    ready = storage.begin("board-log");
+    if (!ready)
+    {
+      Serial.println("Could not open onboard log");
+      return;
+    }
+
+    std::array<unsigned, capacity> slots{};
+    for (unsigned slot = 0; slot < capacity; ++slot)
+    {
+      slots[slot] = slot;
+      Record record{};
+      if (read(slot, record))
+      {
+        sequences[slot] = record.header.sequence;
+        next = std::max(next, record.header.sequence + 1);
+      }
+    }
+
+    std::sort(slots.begin(), slots.end(), [this](unsigned a, unsigned b) {
+      return sequences[a] < sequences[b];
+    });
+    Serial.println("Onboard log (oldest first):");
+    for (unsigned slot : slots)
+    {
+      Record record{};
+      if (sequences[slot] != 0 && read(slot, record))
+        print(record);
+    }
+  }
 
   void write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message)
   {
