@@ -86,9 +86,40 @@ private:
     std::snprintf(key, sizeof(key), "log%02u", slot);
   }
 
-  bool read(unsigned slot, Record &record);
+  bool read(unsigned slot, Record &record)
+  {
+    char key[8];
+    slotKey(slot, key);
+    if (!storage.isKey(key))
+      return false;
 
-  static void print(const Record &record);
+    const auto length = storage.getBytes(key, &record, sizeof(LegacyRecord));
+    if (length < sizeof(Header) || length > sizeof(Header) + maxTextLength)
+      return false;
+
+    record.textLength = length - sizeof(Header);
+    if (record.header.version != formatVersion || record.header.sequence == 0 ||
+        record.header.fileLength > record.textLength)
+      return false;
+
+    return true;
+  }
+
+  static void print(const Record &record)
+  {
+    const auto &header = record.header;
+    char timestamp[21] = "UTC-unsynced";
+    const std::time_t seconds = header.utcSeconds;
+    std::tm utc{};
+    if (seconds > 0 && gmtime_r(&seconds, &utc) != nullptr)
+      std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
+
+    Serial.printf("[%lu ms] %s E-%04u %.*s %.*s\n",
+                  static_cast<unsigned long>(header.uptimeMs), timestamp,
+                  static_cast<unsigned>(header.code), static_cast<int>(header.fileLength),
+                  record.text, static_cast<int>(record.textLength - header.fileLength),
+                  record.text + header.fileLength);
+  }
 
   Preferences storage;
   std::array<uint32_t, capacity> sequences{};
