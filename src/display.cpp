@@ -7,6 +7,7 @@ Display::Display(MatrixPanel_I2S_DMA &panel)
 
 void Display::init()
 {
+    panel.setRotation(2); // The panel is mounted upside down.
     panel.setBrightness8(128); // Low brightness, range 0–255
     panel.clearScreen();
     panel.setFont(&TomThumb);
