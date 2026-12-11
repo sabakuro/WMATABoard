@@ -37,8 +37,6 @@ void refreshTrains()
 void setup()
 {
   Serial.begin(115200);
-  delay(1000);
-  boardLog.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -52,15 +50,23 @@ void setup()
   config.clkphase = false;
   static MatrixPanel_I2S_DMA panel(config);
 
-  if (!panel.begin())
+  if (panel.begin())
+  {
+    display = new Display(panel);
+    display->init();
+    display->showSplash("All aboard!");
+  }
+
+  delay(1000);
+  boardLog.begin();
+
+  if (display == nullptr)
   {
     errorLog.log("E-0001", __FILE__, "Display initialization failed");
     return;
   }
 
-  display = new Display(panel);
-  display->init();
-
+  display->showSplash("Finding bars");
   WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
 
   Serial.println("Connecting");
@@ -72,6 +78,7 @@ void setup()
   }
 
   Serial.println("WiFi connected!");
+  display->showSplash("Mind the wait");
   configTime(0, 0, "pool.ntp.org");
 }
 
