@@ -15,6 +15,24 @@ void Display::init()
     panel.setTextWrap(false);
 }
 
+void Display::showSplash(const char *status)
+{
+    clear();
+    panel.setTextColor(panel.color565(255, 174, 66));
+    printCentered("WMATA BOARD", 12);
+    panel.setTextColor(panel.color565(255, 255, 255));
+    printCentered(status, 23);
+}
+
+void Display::printCentered(const char *text, int y)
+{
+    int16_t x1, y1;
+    uint16_t w, h;
+    panel.getTextBounds(text, 0, y, &x1, &y1, &w, &h);
+    panel.setCursor((boardWidth - w) / 2 - x1, y);
+    panel.print(text);
+}
+
 void Display::printHeader()
 {
     panel.setTextColor(panel.color565(255, 0, 0));
