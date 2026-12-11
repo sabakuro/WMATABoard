@@ -5,6 +5,7 @@
 
 #include <Arduino.h>
 #include <HTTPClient.h>
+#include <StreamString.h>
 #include <WiFiClientSecure.h>
 
 #include <stdexcept>
@@ -13,35 +14,61 @@
 namespace wmata
 {
 
-    // #region PRIVATE Methods declared in api/WmataClient.h
-    std::string WmataClient::httpGet(const std::string &path) const
+    static int tryConnection(HTTPClient &http, WiFiClientSecure &client, const std::string &path,
+                             const std::string &apiKey, StreamString &body)
     {
-        WiFiClientSecure client;
-        client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
-
-        HTTPClient http;
-        http.setTimeout(10000);
         if (!http.begin(client, String("https://api.wmata.com") + path.c_str()))
         {
+            client.stop();
+            http.end();
             throw std::runtime_error("HTTP begin failed");
         }
 
         // WMATA expects the API key as an HTTP header.
-        http.addHeader("api_key", apiKey_.c_str());
+        http.addHeader("api_key", apiKey.c_str());
 
-        int code = http.GET();
+        const int status = http.GET();
+        const int bodyResult = status == HTTP_CODE_OK ? http.writeToStream(&body) : 0;
+        const int code = bodyResult < 0 ? bodyResult : status;
+
+        // Close on failure, since an unread or incomplete response may remain.
+        if (code != HTTP_CODE_OK)
+            client.stop();
+        http.end();
+        return code;
+    }
+
+    // #region PRIVATE Methods declared in api/WmataClient.h
+    std::string WmataClient::httpGet(const std::string &path) const
+    {
+        // WMATA requests run serially and share one fixed HTTPS origin.
+        static WiFiClientSecure client;
+        static HTTPClient http;
+        client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
+        client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
+        http.setTimeout(10000);
+        // Keep HTTPS open when WMATA allows it so the next poll can skip TCP and TLS setup.
+        http.setReuse(true);
+
+        StreamString body;
+        // A failed attempt closes its socket, so a retry opens a fresh connection.
+        const bool reused = client.connected();
+        int code = tryConnection(http, client, path, apiKey_, body);
+        if (reused && code < 0)
+        {
+            body.remove(0);
+            code = tryConnection(http, client, path, apiKey_, body);
+        }
+
         if (code != HTTP_CODE_OK)
         {
             std::string message = (code > 0)
                                       ? "WMATA API returned HTTP " + std::to_string(code)
                                       : std::string("Connection failed: ") + HTTPClient::errorToString(code).c_str();
-            http.end();
             throw std::runtime_error(message);
         }
 
-        std::string body(http.getString().c_str());
-        http.end();
-        return body;
+        return body.length() == 0 ? std::string{} : std::string(body.c_str(), body.length());
     }
     // #endregion
 }
