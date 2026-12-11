@@ -19,14 +19,18 @@ namespace wmata
     std::string WmataClient::httpGet(const std::string &path) const
     {
         Serial.println("httpGet called");
-        WiFiClientSecure client;
+        // WMATA requests run serially and share one fixed HTTPS origin.
+        static WiFiClientSecure client;
         client.setHandshakeTimeout(10); // Seconds, independent of the HTTP read timeout.
         client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
 
-        HTTPClient http;
+        static HTTPClient http;
         http.setTimeout(10000);
+        http.setReuse(true);
         if (!http.begin(client, String("https://api.wmata.com") + path.c_str()))
         {
+            client.stop();
+            http.end();
             throw std::runtime_error("HTTP begin failed");
         }
 
@@ -55,6 +59,7 @@ namespace wmata
                               elapsed, static_cast<int>(wifiStatus), rssi, tlsError);
                 message += diagnostics;
             }
+            client.stop();
             http.end();
             throw std::runtime_error(message);
         }
