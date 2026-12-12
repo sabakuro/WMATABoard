@@ -3,20 +3,23 @@
 #include <display.h>
 
 #include <exception>
+#include <optional>
 #include <string>
 
 #include "BoardLog.h"
 #include "ErrorLog.h"
 #include "api/WmataClient.h"
+#include "config/BoardConfig.h"
 #include "config/config.h"
-#include "config/secrets.h"
 #include "models/Train.h"
 
 Display *display = nullptr;
 BoardLog boardLog;
 ErrorLog errorLog(boardLog);
 
-wmata::WmataClient client(secrets::WMATA_API_KEY);
+BoardConfig boardConfig;
+std::optional<wmata::WmataClient> client;
+std::string stationCode;
 wmata::StationInfo station; // Store latest successful fetch
 static unsigned long predictionRequestedAt = 0;
 
@@ -28,7 +31,7 @@ bool refreshTrains()
   try
   {
     const unsigned long requestedAt = millis();
-    station = client.fetchStation(config::STATION_CODE, config::STATION_NAME);
+    station = client->fetchStation(stationCode, stationCode == config::STATION_CODE ? config::STATION_NAME : "");
     // A failed fetch leaves the previous snapshot and its timestamp intact.
     predictionRequestedAt = requestedAt;
     return true;
@@ -44,6 +47,7 @@ void setup()
 {
   Serial.begin(115200);
   boardLog.begin();
+  boardConfig.begin();
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -66,14 +70,24 @@ void setup()
   display = new Display(panel);
   display->init();
   display->showSplash("All aboard!");
-  delay(1000);
+  boardConfig.wait(1000);
 
+  const auto settings = boardConfig.load();
+  if (settings.wifiName.empty() || settings.apiKey.empty())
+  {
+    display->showSplash("Setup via USB");
+    Serial.println("Wi-Fi name or WMATA API key missing. Send HELP to configure the board.");
+    return;
+  }
+
+  stationCode = settings.station;
+  client.emplace(settings.apiKey);
   display->showSplash("Finding bars");
-  WiFi.begin(secrets::WIFI_NAME, secrets::WIFI_PASSWORD);
+  WiFi.begin(settings.wifiName.c_str(), settings.wifiPassword.c_str());
 
   while (WiFi.status() != WL_CONNECTED)
   {
-    delay(500);
+    boardConfig.wait(500);
   }
 
   display->showSplash("Mind the wait");
@@ -85,7 +99,7 @@ void loop()
 {
   try
   {
-    if (display != nullptr)
+    if (display != nullptr && client)
     {
       const bool fresh = refreshTrains();
 
@@ -118,5 +132,5 @@ void loop()
     errorLog.log("E-0003", __FILE__, "Unknown exception during refresh");
   }
 
-  delay(config::REFRESH_SECONDS * 1000);
+  boardConfig.wait(config::REFRESH_SECONDS * 1000);
 }

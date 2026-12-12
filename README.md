@@ -47,10 +47,20 @@ If no port is found, add `upload_port = COM5` under the existing environment in 
 
 Set `monitor_speed = 115200` under the existing environment in `platformio.ini`, matching `Serial.begin(115200)` in the code.
 
-Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, then press the board's **EN / RESET** button to see startup messages. The initial test prints:
+Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, then send each command as a separate line. Enable the `send_on_enter` monitor filter if you want to compose a full line before sending it.
 
 ```text
-Hello World!
-ESP32 is running!
-ESP32 is running!
+HELP
+SET STATION N01
+SET WIFI_NAME Your Wi-Fi name
+SET WIFI_PASSWORD Your Wi-Fi password
+SET API_KEY Your-WMATA-API-key
+STATUS
+RESTART
 ```
+
+Replace the sample values with your settings. `N01` is McLean and is the default station. For an open Wi-Fi network, send `SET WIFI_PASSWORD` with no value. The board supports spaces in Wi-Fi names and passwords.
+
+Each `SET` saves immediately to flash. Send `RESTART` or press **EN / RESET** to apply the saved settings. You can send commands while the board is waiting for Wi-Fi. `STATUS` shows the saved station and whether the other settings are present, without printing their values.
+
+The ESP32 firmware can be built without `src/config/secrets.h`. If that file is present, its values serve as defaults until overridden over USB. The desktop program still uses the file. Avoid recording your setup session if your terminal echoes typed commands.
