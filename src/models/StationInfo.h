@@ -2,7 +2,7 @@
 #include <chrono>
 #include <string>
 #include <vector>
-#include "models/train.h"
+#include "models/Train.h"
 
 namespace wmata {
     // A snapshot of one station's upcoming trains at a moment in time.

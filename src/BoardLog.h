@@ -10,6 +10,7 @@ class BoardLog
 public:
   // Open flash storage, recover the next sequence number, and replay saved errors oldest first.
   void begin();
+  bool clear();
 
   // Store a compact error record when flash is available and print it to Serial.
   void write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message);
