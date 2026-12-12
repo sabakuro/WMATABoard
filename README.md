@@ -65,4 +65,8 @@ Each `SET` saves immediately to flash. Send `RESTART` or press **EN / RESET** to
 
 Send `CLEAR LOGS` to erase all saved onboard errors immediately. Your station, Wi-Fi credentials, and API key stay unchanged.
 
-The ESP32 firmware can be built without `src/config/secrets.h`. If that file is present, its values serve as defaults until overridden over USB. The desktop program still uses the file.
+If your board previously used credentials from `secrets.h`, enter them over USB once. Settings already saved in flash are preserved.
+
+## Windows desktop test
+
+You can build `wmata_board` without credentials. Set the `WMATA_API_KEY` environment variable before running it. Neither build requires a secrets header.

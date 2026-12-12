@@ -23,7 +23,7 @@ public:
 
 private:
     void handleCommand(const std::string &command);
-    std::string read(const char *key, const char *fallback);
+    std::string read(const char *key);
 
     BoardLog &boardLog;
     Preferences storage;

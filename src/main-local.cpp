@@ -1,13 +1,13 @@
 // This file is for testing - running/retrieving WMATA api data locally
 // Polls WMATA for one station and prints the result.
 #include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <thread>
 
 #include "api/WmataClient.h"
 #include "config/config.h"
-#include "config/secrets.h"
 #include "models/StationInfo.h"
 
 namespace {
@@ -27,7 +27,12 @@ namespace {
 }
 
 int main() {
-    wmata::WmataClient client(secrets::WMATA_API_KEY);
+    const char* apiKey = std::getenv("WMATA_API_KEY");
+    if (!apiKey || !*apiKey) {
+        std::cerr << "Set the WMATA_API_KEY environment variable before running wmata_board.\n";
+        return EXIT_FAILURE;
+    }
+    wmata::WmataClient client(apiKey);
 
     // Infinite loop for printing Station Board - equivalent is void loop() in the Arduino platform
     // Sleep timing each loop based on REFRESH_SECONDS config value

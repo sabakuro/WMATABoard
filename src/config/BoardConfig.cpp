@@ -5,17 +5,6 @@
 #include <Arduino.h>
 #include <string_view>
 
-#if __has_include("config/secrets.h")
-#include "config/secrets.h"
-#else
-namespace secrets
-{
-    constexpr const char *WIFI_NAME = "";
-    constexpr const char *WIFI_PASSWORD = "";
-    constexpr const char *WMATA_API_KEY = "";
-}
-#endif
-
 namespace
 {
     constexpr char STATION[] = "station";
@@ -50,21 +39,17 @@ void BoardConfig::begin()
         Serial.println("ERR Could not open settings in flash");
 }
 
-std::string BoardConfig::read(const char *key, const char *fallback)
+std::string BoardConfig::read(const char *key)
 {
-    if (!ready || !storage.isKey(key))
-        return fallback;
-    return storage.getString(key, fallback).c_str();
+    return ready && storage.isKey(key) ? storage.getString(key).c_str() : "";
 }
 
 BoardConfig::Settings BoardConfig::load()
 {
-    return {
-        read(STATION, config::STATION_CODE),
-        read(WIFI_NAME, secrets::WIFI_NAME),
-        read(WIFI_PASSWORD, secrets::WIFI_PASSWORD),
-        read(API_KEY, secrets::WMATA_API_KEY)
-    };
+    Settings settings{read(STATION), read(WIFI_NAME), read(WIFI_PASSWORD), read(API_KEY)};
+    if (settings.station.empty())
+        settings.station = config::STATION_CODE;
+    return settings;
 }
 
 void BoardConfig::wait(unsigned long duration)
@@ -168,7 +153,8 @@ void BoardConfig::handleCommand(const std::string &command)
     if (ready)
         storage.putString(key, value.c_str());
     // Read back because putString returns zero for both failure and an empty password.
-    Serial.println(read(key, "\x01") == value
+    const bool saved = ready && storage.isKey(key) && storage.getString(key, "\x01").c_str() == value;
+    Serial.println(saved
                        ? "OK Saved. Send RESTART to apply."
                        : "ERR Could not save setting");
 }
