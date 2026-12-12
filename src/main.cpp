@@ -99,8 +99,11 @@ void loop()
 {
   // Keep the startup splash visible and check again quickly until TLS can start.
   struct tm clock{};
-  if (display != nullptr && station.stationCode.empty() && !getLocalTime(&clock, 1000))
+  if (client && station.stationCode.empty() && !getLocalTime(&clock, 25))
+  {
+    boardConfig.wait(25);
     return;
+  }
 
   try
   {
