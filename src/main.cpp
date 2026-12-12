@@ -79,9 +79,6 @@ void setup()
   display->showSplash("Mind the wait");
   // Sync the clock with the public NTP pool using UTC with no daylight-saving offset.
   configTime(0, 0, "pool.ntp.org");
-  struct tm clock{};
-  if (!getLocalTime(&clock, 5000))
-    errorLog.log("E-0002", __FILE__, "Waiting for clock sync before WMATA HTTPS");
 }
 
 void loop()
