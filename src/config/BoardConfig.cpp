@@ -52,7 +52,9 @@ void BoardConfig::begin()
 
 std::string BoardConfig::read(const char *key, const char *fallback)
 {
-    return ready ? storage.getString(key, fallback).c_str() : fallback;
+    if (!ready || !storage.isKey(key))
+        return fallback;
+    return storage.getString(key, fallback).c_str();
 }
 
 BoardConfig::Settings BoardConfig::load()
@@ -75,8 +77,6 @@ void BoardConfig::wait(unsigned long duration)
             const int ch = Serial.read();
             if (ch == '\r' || ch == '\n')
             {
-                if (!input.empty())
-                    Serial.println();
                 if (input.size() > maxCommandLength)
                     Serial.println("ERR Command too long");
                 else if (!input.empty())
@@ -84,18 +84,10 @@ void BoardConfig::wait(unsigned long duration)
                 input.clear();
             }
             else if ((ch == '\b' || ch == 127) && !input.empty() && input.size() <= maxCommandLength)
-            {
                 input.pop_back();
-                Serial.print("\b \b");
-            }
             // Keep one extra byte to flag an oversized line until its terminator.
             else if (ch >= 32 && ch != 127 && input.size() <= maxCommandLength)
-            {
-                if (input.empty())
-                    Serial.print("\n> ");
                 input += static_cast<char>(ch);
-                Serial.write(visibleInput(input) ? ch : '*');
-            }
         }
         delay(25);
     }
@@ -103,6 +95,13 @@ void BoardConfig::wait(unsigned long duration)
 
 void BoardConfig::handleCommand(const std::string &command)
 {
+    // Send the prompt and masked command together after the line is complete.
+    std::string echo = "\n> ";
+    const std::string_view line(command);
+    for (size_t i = 0; i < line.size(); ++i)
+        echo += visibleInput(line.substr(0, i + 1)) ? line[i] : '*';
+    Serial.printf("%s\n", echo.c_str());
+
     if (command == "HELP")
     {
         Serial.println("--- Commands ---\n"
