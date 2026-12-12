@@ -83,6 +83,11 @@ void setup()
 
 void loop()
 {
+  // Keep the startup splash visible and check again quickly until TLS can start.
+  struct tm clock{};
+  if (display != nullptr && station.stationCode.empty() && !getLocalTime(&clock, 1000))
+    return;
+
   try
   {
     if (display != nullptr)

@@ -2,6 +2,7 @@
 // Excluded from the desktop (CMake) build.
 
 #include "api/WmataClient.h"
+#include "api/WmataRootCa.h"
 
 #include <Arduino.h>
 #include <HTTPClient.h>
@@ -10,8 +11,60 @@
 #include <WiFiClientSecure.h>
 
 #include <cstdio>
+#include <ctime>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+
+namespace
+{
+    auto dateFields(const mbedtls_x509_time &date)
+    {
+        return std::tie(date.year, date.mon, date.day, date.hour, date.min, date.sec);
+    }
+
+    bool certificatesAreCurrent(const mbedtls_x509_crt *peer)
+    {
+        const auto now = std::time(nullptr);
+        // The server need not send the bundled root. Check its UTC validity here.
+        constexpr long long rootStart = 1616371200; // 2021-03-22 00:00:00 UTC
+        constexpr long long rootEnd = 2405289599;   // 2046-03-21 23:59:59 UTC
+        std::tm utc{};
+        if (!peer || !peer->version || now < rootStart || now > rootEnd ||
+            !gmtime_r(&now, &utc))
+            return false;
+
+        const mbedtls_x509_time current{utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+                                        utc.tm_hour, utc.tm_min, utc.tm_sec};
+        const auto currentDate = dateFields(current);
+        for (; peer && peer->version; peer = peer->next)
+            if (currentDate < dateFields(peer->valid_from) || currentDate > dateFields(peer->valid_to))
+                return false;
+        return true;
+    }
+
+    // Our prebuilt Arduino ESP32 SDK has CONFIG_MBEDTLS_HAVE_TIME_DATE disabled.
+    // Use WiFiClientSecure directly when the SDK enables native certificate date checks.
+    class WmataTlsClient : public WiFiClientSecure
+    {
+    public:
+        int connect(const char *host, uint16_t port, int32_t timeout) override
+        {
+            // Call the base implementation for the handshake, chain, and hostname checks.
+            if (!WiFiClientSecure::connect(host, port, timeout))
+                return 0;
+
+            // HTTPClient sends the request and API key only after connect() succeeds.
+            if (certificatesAreCurrent(getPeerCertificate()))
+                return 1;
+
+            // Report the date failure through the existing TLS error logging path.
+            _lastError = MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+            stop();
+            return 0;
+        }
+    };
+}
 
 namespace wmata
 {
@@ -44,13 +97,18 @@ namespace wmata
     // #region PRIVATE Methods declared in api/WmataClient.h
     std::string WmataClient::httpGet(const std::string &path) const
     {
+        // SNTP starts asynchronously after Wi-Fi connects. Defer TLS until the clock is usable.
+        constexpr std::time_t earliestValidTime = 1577836800; // 2020-01-01 UTC
+        if (std::time(nullptr) < earliestValidTime)
+            throw std::runtime_error("Waiting for clock sync before WMATA HTTPS");
+
         // WMATA requests run serially and share one fixed HTTPS origin.
-        static WiFiClientSecure client;
+        static WmataTlsClient client;
         static HTTPClient http;
         // TLS handshake and HTTP read inactivity each have a separate 10-second timeout.
         // A refresh can take longer if it hits both phases or retries a failed attempt.
         client.setHandshakeTimeout(10);
-        client.setInsecure(); // Skips certificate validation; pin WMATA's root CA for production use.
+        client.setCACert(WMATA_ROOT_CA);
         http.setTimeout(10000);
         // Keep HTTPS open when WMATA allows it so the next poll can skip TCP and TLS setup.
         http.setReuse(true);
