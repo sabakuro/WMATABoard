@@ -17,7 +17,7 @@ Display *display = nullptr;
 BoardLog boardLog;
 ErrorLog errorLog(boardLog);
 
-BoardConfig boardConfig;
+BoardConfig boardConfig(boardLog);
 std::optional<wmata::WmataClient> client;
 std::string stationCode;
 wmata::StationInfo station; // Store latest successful fetch

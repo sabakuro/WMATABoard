@@ -47,7 +47,7 @@ If no port is found, add `upload_port = COM5` under the existing environment in 
 
 Set `monitor_speed = 115200` under the existing environment in `platformio.ini`, matching `Serial.begin(115200)` in the code.
 
-Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, then send each command as a separate line. Enable the `send_on_enter` monitor filter if you want to compose a full line before sending it.
+Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, then send each command as a separate line. The board displays `*` for each byte of the Wi-Fi password and API key as you type. Keep local echo off (`monitor_echo = no`) and leave `send_on_enter` disabled so the terminal does not display credentials before sending them.
 
 ```text
 HELP
@@ -63,4 +63,6 @@ Replace the sample values with your settings. `N01` is McLean and is the default
 
 Each `SET` saves immediately to flash. Send `RESTART` or press **EN / RESET** to apply the saved settings. You can send commands while the board is waiting for Wi-Fi. `STATUS` shows the saved station and whether the other settings are present, without printing their values.
 
-The ESP32 firmware can be built without `src/config/secrets.h`. If that file is present, its values serve as defaults until overridden over USB. The desktop program still uses the file. Avoid recording your setup session if your terminal echoes typed commands.
+Send `CLEAR LOGS` to erase all saved onboard errors immediately. Your station, Wi-Fi credentials, and API key stay unchanged.
+
+The ESP32 firmware can be built without `src/config/secrets.h`. If that file is present, its values serve as defaults until overridden over USB. The desktop program still uses the file.

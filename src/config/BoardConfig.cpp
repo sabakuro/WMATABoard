@@ -1,7 +1,9 @@
 #include "config/BoardConfig.h"
+#include "BoardLog.h"
 #include "config/config.h"
 
 #include <Arduino.h>
+#include <string_view>
 
 #if __has_include("config/secrets.h")
 #include "config/secrets.h"
@@ -21,6 +23,18 @@ namespace
     constexpr char WIFI_PASSWORD[] = "wifi-password";
     constexpr char API_KEY[] = "api-key";
     constexpr std::size_t maxCommandLength = 160;
+
+    // Echo only recognized command prefixes and non-secret values.
+    bool visibleInput(std::string_view line)
+    {
+        if (line.find("SET STATION ") == 0 || line.find("SET WIFI_NAME ") == 0)
+            return true;
+        for (std::string_view command : {"HELP", "STATUS", "CLEAR LOGS", "RESTART",
+                                         "SET STATION ", "SET WIFI_NAME ", "SET WIFI_PASSWORD ", "SET API_KEY "})
+            if (command.substr(0, line.size()) == line)
+                return true;
+        return false;
+    }
 
     bool validStation(const std::string &value)
     {
@@ -61,15 +75,25 @@ void BoardConfig::wait(unsigned long duration)
             const int ch = Serial.read();
             if (ch == '\r' || ch == '\n')
             {
+                if (!input.empty())
+                    Serial.println();
                 if (input.size() > maxCommandLength)
                     Serial.println("ERR Command too long");
                 else if (!input.empty())
                     handleCommand(input);
                 input.clear();
             }
+            else if ((ch == '\b' || ch == 127) && !input.empty() && input.size() <= maxCommandLength)
+            {
+                input.pop_back();
+                Serial.print("\b \b");
+            }
             // Keep one extra byte to flag an oversized line until its terminator.
             else if (ch >= 32 && ch != 127 && input.size() <= maxCommandLength)
+            {
                 input += static_cast<char>(ch);
+                Serial.write(visibleInput(input) ? ch : '*');
+            }
         }
         delay(25);
     }
@@ -80,7 +104,7 @@ void BoardConfig::handleCommand(const std::string &command)
     if (command == "HELP")
     {
         Serial.println("SET STATION <code> | SET WIFI_NAME <ssid> | SET WIFI_PASSWORD [password]");
-        Serial.println("SET API_KEY <key> | STATUS | RESTART");
+        Serial.println("SET API_KEY <key> | STATUS | CLEAR LOGS | RESTART");
         return;
     }
     if (command == "STATUS")
@@ -90,6 +114,11 @@ void BoardConfig::handleCommand(const std::string &command)
                       settings.station.c_str(), settings.wifiName.empty() ? "unset" : "set",
                       settings.wifiPassword.empty() ? "unset" : "set",
                       settings.apiKey.empty() ? "unset" : "set");
+        return;
+    }
+    if (command == "CLEAR LOGS")
+    {
+        Serial.println(boardLog.clear() ? "OK Logs cleared." : "ERR Could not clear logs.");
         return;
     }
     if (command == "RESTART")

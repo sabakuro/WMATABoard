@@ -39,6 +39,16 @@ void BoardLog::begin()
   }
 }
 
+bool BoardLog::clear()
+{
+  if (!ready || !storage.clear())
+    return false;
+
+  sequences.fill(0);
+  next = 1;
+  return true;
+}
+
 void BoardLog::write(uint16_t code, uint32_t utcSeconds, const char *file, const char *message)
 {
   Record record{};
