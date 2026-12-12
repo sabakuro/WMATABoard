@@ -91,6 +91,8 @@ void BoardConfig::wait(unsigned long duration)
             // Keep one extra byte to flag an oversized line until its terminator.
             else if (ch >= 32 && ch != 127 && input.size() <= maxCommandLength)
             {
+                if (input.empty())
+                    Serial.print("\n> ");
                 input += static_cast<char>(ch);
                 Serial.write(visibleInput(input) ? ch : '*');
             }
@@ -103,14 +105,24 @@ void BoardConfig::handleCommand(const std::string &command)
 {
     if (command == "HELP")
     {
-        Serial.println("SET STATION <code> | SET WIFI_NAME <ssid> | SET WIFI_PASSWORD [password]");
-        Serial.println("SET API_KEY <key> | STATUS | CLEAR LOGS | RESTART");
+        Serial.println("--- Commands ---\n"
+                       "  SET STATION <code>\n"
+                       "  SET WIFI_NAME <ssid>\n"
+                       "  SET WIFI_PASSWORD [password]\n"
+                       "  SET API_KEY <key>\n"
+                       "  STATUS       Show saved settings\n"
+                       "  CLEAR LOGS   Erase saved errors\n"
+                       "  RESTART      Apply saved settings and restart");
         return;
     }
     if (command == "STATUS")
     {
         const auto settings = load();
-        Serial.printf("Saved station=%s wifi=%s password=%s api_key=%s\n",
+        Serial.printf("--- Saved settings ---\n"
+                      "  Station    %s\n"
+                      "  Wi-Fi      %s\n"
+                      "  Password   %s\n"
+                      "  API key    %s\n",
                       settings.station.c_str(), settings.wifiName.empty() ? "unset" : "set",
                       settings.wifiPassword.empty() ? "unset" : "set",
                       settings.apiKey.empty() ? "unset" : "set");

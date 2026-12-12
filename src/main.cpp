@@ -47,7 +47,9 @@ void setup()
 {
   Serial.begin(115200);
   boardLog.begin();
+  Serial.println("\n--- WMATA Board startup ---");
   boardConfig.begin();
+  Serial.println("USB ready. Type HELP and press Enter for commands.");
 
   HUB75_I2S_CFG::i2s_pins pins = {
       25, 27, 26,     // R1, G1, B1
@@ -76,7 +78,7 @@ void setup()
   if (settings.wifiName.empty() || settings.apiKey.empty())
   {
     display->showSplash("Setup via USB");
-    Serial.println("Wi-Fi name or WMATA API key missing. Send HELP to configure the board.");
+    Serial.println("[SETUP] Wi-Fi name or WMATA API key missing. Send HELP to configure the board.");
     return;
   }
 

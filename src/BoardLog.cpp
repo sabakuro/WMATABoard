@@ -8,6 +8,7 @@
 
 void BoardLog::begin()
 {
+  Serial.println("\n--- Saved errors (oldest first) ---");
   ready = storage.begin("board-log");
   if (!ready)
   {
@@ -30,7 +31,8 @@ void BoardLog::begin()
   std::sort(slots.begin(), slots.end(), [this](unsigned a, unsigned b) {
     return sequences[a] < sequences[b];
   });
-  Serial.println("Onboard log (oldest first):");
+  if (sequences[slots.back()] == 0)
+    Serial.println("No saved errors.");
   for (unsigned slot : slots)
   {
     Record record{};
@@ -66,6 +68,7 @@ void BoardLog::write(uint16_t code, uint32_t utcSeconds, const char *file, const
   std::memcpy(record.text + header.filenameLength, message, messageLength);
   record.textLength = header.filenameLength + messageLength;
 
+  Serial.print("\n[ERROR] ");
   if (ready)
   {
     // Prefer a free slot; once full, replace the oldest saved entry.
@@ -77,7 +80,7 @@ void BoardLog::write(uint16_t code, uint32_t utcSeconds, const char *file, const
     if (storage.putBytes(key, &record, length) == length)
       *oldest = next++;
     else
-      Serial.println("Could not save onboard log entry");
+      Serial.print("(not saved) ");
   }
   print(record);
 }
