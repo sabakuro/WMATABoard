@@ -47,7 +47,7 @@ If no port is found, add `upload_port = COM5` under the existing environment in 
 
 Set `monitor_speed = 115200` under the existing environment in `platformio.ini`, matching `Serial.begin(115200)` in the code.
 
-Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, then send each command as a separate line. The board displays `*` for each byte of the Wi-Fi password and API key as you type. Keep local echo off (`monitor_echo = no`) and leave `send_on_enter` disabled so the terminal does not display credentials before sending them.
+Press `Ctrl+Shift+P` → **PlatformIO: Monitor**, type `HELP`, and press **Enter**. With `send_on_enter` enabled and local echo off, nothing appears while you type. After you press **Enter**, the board echoes the command with Wi-Fi passwords and API keys masked by asterisks. Send each command on its own line.
 
 ```text
 HELP
